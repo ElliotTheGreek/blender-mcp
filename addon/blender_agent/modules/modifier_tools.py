@@ -1,0 +1,80 @@
+from ..catalog import Tool, integer, mapping, string
+
+TARGET = {"object": string(), "modifier": string()}
+TOOLS = [
+    Tool(
+        "modifier_types",
+        "Discover all modifier types supported by the running Blender.",
+        "modifiers:types",
+        {},
+    ),
+    Tool(
+        "modifier_node_inputs",
+        "Discover geometry-node modifier input identifiers and values.",
+        "modifiers:node_inputs",
+        TARGET,
+        ("object", "modifier"),
+    ),
+    Tool(
+        "modifier_node_inputs_update",
+        "Update discovered geometry-node inputs by identifier.",
+        "modifiers:update_node_inputs",
+        {**TARGET, "values": mapping()},
+        ("object", "modifier", "values"),
+        True,
+    ),
+    Tool(
+        "modifier_list",
+        "List an object's ordered modifier stack.",
+        "modifiers:list_modifiers",
+        {"object": string()},
+        ("object",),
+    ),
+    Tool(
+        "modifier_inspect",
+        "Discover live RNA settings, values, ranges, enum choices and nested settings. Never guess fields.",
+        "modifiers:inspect_modifier",
+        {**TARGET, "path": string(default="")},
+        ("object", "modifier"),
+    ),
+    Tool(
+        "modifier_add",
+        "Add any modifier type supported by the installed Blender, with validated settings.",
+        "modifiers:add",
+        {"object": string(), "type": string(), "name": string(), "settings": mapping()},
+        ("object", "type", "name"),
+        True,
+    ),
+    Tool(
+        "modifier_update",
+        "Change RNA settings, including nested paths. Use modifier_inspect first. Restores fields on failure.",
+        "modifiers:update",
+        {**TARGET, "settings": mapping()},
+        ("object", "modifier", "settings"),
+        True,
+    ),
+    Tool(
+        "modifier_remove",
+        "Remove a modifier without applying it.",
+        "modifiers:remove",
+        TARGET,
+        ("object", "modifier"),
+        True,
+    ),
+    Tool(
+        "modifier_reorder",
+        "Move a modifier to an absolute stack index.",
+        "modifiers:reorder",
+        {**TARGET, "index": integer(minimum=0)},
+        ("object", "modifier", "index"),
+        True,
+    ),
+    Tool(
+        "modifier_apply",
+        "Bake a modifier into single-user object data. Requires Object Mode.",
+        "modifiers:apply",
+        TARGET,
+        ("object", "modifier"),
+        True,
+    ),
+]

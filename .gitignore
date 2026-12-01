@@ -1,11 +1,36 @@
+# Python
 .venv/
+venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
+build/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Build / test outputs
 dist/
 artifacts/
+*.log
+
+# Secrets
 .env
+.env.*
+
+# Blender
 *.blend
 *.blend1
+*.blend@
 
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local agent settings
+.claude/settings.local.json
