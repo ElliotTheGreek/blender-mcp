@@ -219,6 +219,24 @@ check(
     not edit["created"]
     and abs(bpy.data.materials["rubber"].node_tree.nodes["Look"].inputs["Scale"].default_value - 3.0) < 1e-6,
 )
+digits = call(
+    "node_tree_build",
+    target="NODE_GROUP",
+    name="lib synthetic",
+    nodes=[
+        {
+            "name": "Half",
+            "type": "ShaderNodeMath",
+            "settings": {"operation": "DIVIDE"},
+            "inputs": {"0": 1.0, "1": 2.0},
+        }
+    ],
+)
+check(
+    "string digits address socket indices",
+    digits["nodes_changed"] == ["Half"]
+    and bpy.data.node_groups["lib synthetic"].nodes["Half"].inputs[1].default_value == 2.0,
+)
 seen = call("node_tree_inspect", target="MATERIAL", name="rubber")
 check(
     "inspect reports group and links",

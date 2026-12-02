@@ -153,6 +153,13 @@ def _socket(sockets, key, node_name, direction):
     named = [s for s in sockets if s.name == key]
     enabled = [s for s in named if getattr(s, "enabled", True)]
     found = (enabled or named)[:1]
+    if not found and key.isdigit():
+        # JSON object keys are strings: "0" is the socket index when nothing is called "0"
+        index = int(key)
+        require(
+            0 <= index < len(sockets), "SOCKET_NOT_FOUND", f"{node_name} has no {direction} socket {key}."
+        )
+        return sockets[index]
     require(
         found,
         "SOCKET_NOT_FOUND",
