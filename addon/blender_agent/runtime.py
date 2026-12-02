@@ -6,6 +6,7 @@ from pathlib import Path
 
 import bpy
 
+from . import importing
 from .catalog import load_tools
 from .errors import AgentError, require
 
@@ -110,20 +111,14 @@ class Runtime:
             "FILE_NOT_FOUND",
             "Supply an existing absolute model path.",
         )
-        require(bpy.context.mode == "OBJECT", "WRONG_MODE", "Import currently requires Object Mode.")
-        suffix = target.suffix.lower()
+        importing.require_object_mode()
         require(
-            suffix in {".glb", ".gltf", ".obj", ".fbx"},
+            target.suffix.lower() in importing.FORMATS,
             "UNSUPPORTED_FORMAT",
             "Supported: glb, gltf, obj, fbx.",
         )
         before = set(bpy.data.objects)
-        if suffix in {".glb", ".gltf"}:
-            outcome = bpy.ops.import_scene.gltf(filepath=str(target))
-        elif suffix == ".fbx":
-            outcome = bpy.ops.import_scene.fbx(filepath=str(target))
-        else:
-            outcome = bpy.ops.wm.obj_import(filepath=str(target))
+        outcome = importing.run_importer(target)
         added = sorted(o.name for o in set(bpy.data.objects) - before)
         require("FINISHED" in outcome, "IMPORT_CANCELLED", "Import did not finish.", objects_added=added)
         return {"path": str(target), "objects": added}

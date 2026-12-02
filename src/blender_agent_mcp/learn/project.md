@@ -31,3 +31,56 @@ separately so its catalog and learn resources match the installed add-on.
 
 view_capture accepts color_mode=OBJECT to show per-object colors, or MATERIAL for
 material colors. Both modes are solid shape previews.
+
+## Importing many files
+
+asset_import_many imports a bounded chunk of glb/gltf/obj/fbx files per call. Supply
+either paths (absolute files) or directory plus optional pattern (a glob relative to
+directory, default all supported files) and recursive. Directory listings are sorted
+by relative path; files the pattern matches in other formats are counted in
+unsupported_skipped. offset/limit select the chunk (limit 1-200, default 50); keep
+chunks small enough that Blender stays responsive, and loop until next_offset is null.
+Pass the returned listing_token on later chunks: if the folder changed, the call is
+rejected with LISTING_CHANGED instead of silently shifting offsets. A long chunk may
+come back as a pending job; poll it with blender_job and never resubmit it.
+
+collection is the target (created under parent, default the scene collection, when
+missing; parent is ignored for an existing collection). Imported objects are moved
+into it exclusively and empty collections the importer created are removed.
+subcollection_by_folder (directory mode only) adds one child collection per source
+folder, named by its path relative to directory (for example "props" or
+"props/small"); files directly in directory stay in collection itself. Folder
+collections are tagged with the agent_source_folder custom property so later chunks
+reuse them even if Blender had to rename one.
+
+layout places each successfully imported file as a unit: its root (parentless)
+objects' locations shift by one delta, so parented children follow; no transform is
+applied. The file's world bounding box covers its geometry objects (origins only if it
+has none). Cells are indexed by the file's position in the whole listing, so chunks
+continue one grid and failed files leave their cell empty. Index i goes to column
+i % columns and row i // columns; columns run along axis (X default, or Y) and rows
+along the other horizontal axis, both in the positive direction, spacing apart
+(centre to centre, Blender units). The bounding box centre is placed on the cell
+centre in XY; ground=true (default) puts its bottom on origin z, ground=false leaves Z
+alone. columns defaults to ceil(sqrt(total)). If spacing is omitted it is 1.1 x the
+largest XY footprint among files in this call, so later chunks would get a different
+pitch: for multi-chunk imports pass spacing explicitly (or reuse layout.spacing from the
+first chunk). layout.oversized lists files wider than spacing, which may overlap
+neighbours. Importers scale by the scene's unit scale_length; check status units.
+
+dedupe_images (default true) runs after each file: a newly imported image whose packed
+bytes (or, for file-backed images, file bytes) equal an existing image's, with the same
+colorspace and alpha mode, has its users remapped to the existing image and is
+removed. Sizes are compared before hashing, so this stays cheap. Generated or
+non-file images are never merged. image_dedupe runs the same merge over every image
+in the file on demand (dry_run=true reports without changing anything); it keeps the
+first image by name in each identical group.
+
+Failures do not stop a chunk. A file whose importer raises or cancels is listed under
+failures with the importer's message; objects it partially created are removed and
+named in partial_objects_removed, though orphan data blocks may remain until save.
+Requests are validated (paths absolute and supported, page files exist, layout,
+collections) before anything changes. Each imported file reports its path (relative to
+directory in directory mode), actual root object names after any importer renaming,
+object count, mesh triangles (mesh data, before modifiers) and, with layout, its cell
+and dimensions.

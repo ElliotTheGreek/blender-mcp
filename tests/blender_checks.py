@@ -1,11 +1,14 @@
 """Run in an isolated Blender, never in the user's working scene."""
 
 import json
+import shutil
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "addon"))
@@ -294,10 +297,218 @@ rig.pose.bones["Root"].rotation_euler = (0, 0, 1.5707963267948966)
 posed = call("armature_bones", object="Synthetic rig", names=["Root", "Tip"], pose=True)["bones"]
 moved = sum((a - b) ** 2 for a, b in zip(posed[1]["tail"], tip["tail"])) ** 0.5
 joined = sum((a - b) ** 2 for a, b in zip(posed[1]["head"], posed[0]["tail"])) ** 0.5
-check("pose=true follows the current pose", moved > 1 and joined < 1e-4 and abs(posed[1]["length"] - 6) < 1e-4)
+check(
+    "pose=true follows the current pose", moved > 1 and joined < 1e-4 and abs(posed[1]["length"] - 6) < 1e-4
+)
 paged = call("armature_bones", object="Synthetic rig", limit=1)
 check("bones paginate", paged["next_offset"] == 1 and len(paged["bones"]) == 1)
 rejected("NOT_AN_ARMATURE", "armature_bones", object="Specimen A")
+bpy.context.scene.unit_settings.scale_length = 1.0  # importers scale by the scene unit scale
+library = Path(tempfile.mkdtemp(prefix="agent-bulk-import-"))
+(library / "alpha").mkdir()
+(library / "beta").mkdir()
+swatch = bpy.data.images.new("Synthetic swatch", 16, 16)
+swatch.pixels = [((i // 4) % 7) / 7 for i in range(16 * 16 * 4)]
+swatch.filepath_raw = str(library / "swatch.png")
+swatch.file_format = "PNG"
+swatch.save()
+swatch_material = bpy.data.materials.new("Synthetic swatch material")
+swatch_material.use_nodes = True
+texture_node = swatch_material.node_tree.nodes.new("ShaderNodeTexImage")
+texture_node.image = swatch
+swatch_material.node_tree.links.new(
+    texture_node.outputs["Color"],
+    next(n for n in swatch_material.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"],
+)
+
+
+def export_synthetic(relative_path, build):
+    bpy.ops.object.select_all(action="DESELECT")
+    made = build()
+    for obj in made:
+        if obj.type == "MESH":
+            obj.data.materials.append(swatch_material)
+        obj.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(library / relative_path), export_format="GLB", use_selection=True)
+    for obj in made:
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+
+def synthetic_box(name, size, location=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=size, location=location)
+    bpy.context.object.name = name
+    return bpy.context.object
+
+
+def synthetic_pair():
+    holder = bpy.data.objects.new("Synthetic holder", None)
+    bpy.context.scene.collection.objects.link(holder)
+    holder.location = (3, 3, 3)
+    child = synthetic_box("Synthetic child", 1, (4, 3, 3))
+    child.parent = holder
+    child.matrix_parent_inverse = holder.matrix_world.inverted()
+    return [holder, child]
+
+
+export_synthetic("alpha/a_box.glb", lambda: [synthetic_box("Synthetic shape", 2)])
+export_synthetic("alpha/b_pair.glb", synthetic_pair)
+export_synthetic("beta/c_box.glb", lambda: [synthetic_box("Synthetic flat", 4)])
+export_synthetic("root_box.glb", lambda: [synthetic_box("Synthetic shape", 1)])
+(library / "beta" / "broken.glb").write_bytes(b"synthetic corrupt glb")
+(library / "beta" / "notes.txt").write_text("not a model")
+bpy.data.materials.remove(swatch_material)
+bpy.data.images.remove(swatch)
+images_before = set(bpy.data.images)
+
+
+def world_box(names):
+    points = []
+    for obj_name in names:
+        obj = bpy.data.objects[obj_name]
+        for item in [obj] + list(obj.children_recursive):
+            if item.type == "MESH":
+                points += [item.matrix_world @ Vector(c) for c in item.bound_box]
+    return [min(p[i] for p in points) for i in range(3)], [max(p[i] for p in points) for i in range(3)]
+
+
+def box_centre_is(names, x, y, z_bottom):
+    low, high = world_box(names)
+    centre = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2)
+    return abs(centre[0] - x) < 1e-4 and abs(centre[1] - y) < 1e-4 and abs(low[2] - z_bottom) < 1e-4
+
+
+objects_before = len(bpy.data.objects)
+rejected("INVALID_ARGUMENT", "asset_import_many")
+rejected("UNSUPPORTED_FORMAT", "asset_import_many", paths=[str(library / "beta" / "notes.txt")])
+rejected("INVALID_LAYOUT", "asset_import_many", directory=str(library), layout={"axis": "Z"})
+rejected(
+    "LISTING_CHANGED", "asset_import_many", directory=str(library), recursive=True, listing_token="stale"
+)
+rejected(
+    "INVALID_ARGUMENT",
+    "asset_import_many",
+    paths=[str(library / "root_box.glb")],
+    subcollection_by_folder=True,
+)
+check("rejected bulk imports change nothing", len(bpy.data.objects) == objects_before)
+grid = {"origin": [100, 0, 5], "spacing": 10, "columns": 2, "axis": "X", "ground": True}
+first = call(
+    "asset_import_many",
+    directory=str(library),
+    pattern="*.glb",
+    recursive=True,
+    limit=4,
+    collection="Bulk import test",
+    subcollection_by_folder=True,
+    layout=grid,
+)
+check(
+    "bulk import lists recursively in a stable order",
+    first["total"] == 5 and first["next_offset"] == 4 and first["unsupported_skipped"] == 0,
+)
+check(
+    "corrupt file is reported and later files still import",
+    first["failed"] == 1
+    and first["failures"][0]["path"] == "beta/broken.glb"
+    and first["failures"][0]["message"]
+    and [f["path"] for f in first["files"]] == ["alpha/a_box.glb", "alpha/b_pair.glb", "beta/c_box.glb"],
+)
+second = call(
+    "asset_import_many",
+    directory=str(library),
+    pattern="*.glb",
+    recursive=True,
+    offset=first["next_offset"],
+    limit=4,
+    collection="Bulk import test",
+    subcollection_by_folder=True,
+    layout=grid,
+    listing_token=first["listing_token"],
+)
+check("chunking reaches the end", second["next_offset"] is None and second["imported"] == 1)
+records = {f["path"]: f for f in first["files"] + second["files"]}
+target = bpy.data.collections["Bulk import test"]
+by_folder = {c.name: c for c in target.children}
+check("one subcollection per source folder", sorted(by_folder) == ["alpha", "beta"])
+check(
+    "files land in their folder collection",
+    all(n in by_folder["alpha"].objects for n in records["alpha/a_box.glb"]["roots"])
+    and all(n in by_folder["beta"].objects for n in records["beta/c_box.glb"]["roots"])
+    and all(n in target.objects for n in records["root_box.glb"]["roots"]),
+)
+check(
+    "importer renames are returned as actual names",
+    records["alpha/a_box.glb"]["roots"] != records["root_box.glb"]["roots"]
+    and all(n in bpy.data.objects for r in records.values() for n in r["roots"]),
+)
+check(
+    "parented file reports only its root and counts all objects",
+    len(records["alpha/b_pair.glb"]["roots"]) == 1 and records["alpha/b_pair.glb"]["objects"] == 2,
+)
+check("triangle count is reported", records["alpha/a_box.glb"]["triangles"] == 12)
+check(
+    "grid cells use global listing indices",
+    records["alpha/a_box.glb"]["cell"] == [0, 0]
+    and records["beta/c_box.glb"]["cell"] == [1, 1]
+    and records["root_box.glb"]["cell"] == [0, 2],
+)
+check(
+    "each file is centred in its cell and grounded",
+    box_centre_is(records["alpha/a_box.glb"]["roots"], 100, 0, 5)
+    and box_centre_is(records["alpha/b_pair.glb"]["roots"], 110, 0, 5)
+    and box_centre_is(records["beta/c_box.glb"]["roots"], 110, 10, 5)
+    and box_centre_is(records["root_box.glb"]["roots"], 100, 20, 5),
+)
+imported_images = [i for i in bpy.data.images if i not in images_before]
+check(
+    "byte-identical embedded images merge to one",
+    len(imported_images) == 1 and first["images_merged"] + second["images_merged"] == 3,
+)
+check(
+    "materials point at the surviving image",
+    all(
+        n.image == imported_images[0]
+        for m in bpy.data.materials
+        if m.node_tree
+        for n in m.node_tree.nodes
+        if n.type == "TEX_IMAGE" and n.image is not None and n.image not in images_before
+    ),
+)
+same = imported_images[0].copy()
+other_space = imported_images[0].copy()
+other_space.colorspace_settings.name = "Non-Color"
+preview_dedupe = call("image_dedupe", dry_run=True)
+check(
+    "dedupe dry run reports without removing",
+    [m["removed"] for m in preview_dedupe["merged"]] == [same.name] and same.name in bpy.data.images,
+)
+kept_space = other_space.name
+call("image_dedupe")
+check(
+    "dedupe keeps images with a different colorspace",
+    len([i for i in bpy.data.images if i not in images_before]) == 2 and kept_space in bpy.data.images,
+)
+auto = call(
+    "asset_import_many",
+    paths=[str(library / "alpha" / "a_box.glb"), str(library / "beta" / "c_box.glb")],
+    collection="Bulk auto spacing",
+    layout={"origin": [0, -50, 0], "ground": False},
+)
+auto_layout = auto["layout"]
+check(
+    "auto spacing comes from the largest footprint",
+    auto_layout["spacing_source"].startswith("auto") and abs(auto_layout["spacing"] - 4.4) < 1e-4,
+)
+low, high = world_box(auto["files"][1]["roots"])
+check(
+    "second auto cell is one spacing along the axis; ground=false keeps height",
+    abs((low[0] + high[0]) / 2 - 4.4) < 1e-4
+    and abs((low[1] + high[1]) / 2 + 50) < 1e-4
+    and abs(low[2] + 2) < 1e-4,
+)
+single = call("asset_import", path=str(library / "root_box.glb"))
+check("single asset_import still reports its objects", len(single["objects"]) == 1)
+shutil.rmtree(library, ignore_errors=True)
 import blender_agent
 
 blender_agent.register()
