@@ -54,4 +54,17 @@ TOOLS = [
         ("collection", "name"),
         True,
     ),
+    Tool(
+        "armature_bones",
+        "List an armature's bone heads/tails in world space (rest pose, or posed with pose=true). Optional names filter.",
+        "scene:armature_bones",
+        {
+            "object": string(),
+            "names": array(string(), minItems=1),
+            "pose": boolean(default=False),
+            "offset": integer(minimum=0, default=0),
+            "limit": integer(minimum=1, maximum=500, default=200),
+        },
+        ("object",),
+    ),
 ]

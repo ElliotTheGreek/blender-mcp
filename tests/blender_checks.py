@@ -272,6 +272,32 @@ socket_index = next(i for i, s in enumerate(node.inputs) if s.name == "Roughness
 node_path = "node_tree.nodes[" + json.dumps(node.name) + "].inputs[" + str(socket_index) + "]"
 call("data_update", kind="materials", name=material.name, path=node_path, settings={"default_value": 0.25})
 check("nested socket edited", abs(node.inputs[socket_index].default_value - 0.25) < 1e-6)
+arm_data = bpy.data.armatures.new("Synthetic rig")
+rig = bpy.data.objects.new("Synthetic rig", arm_data)
+bpy.context.scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode="EDIT")
+for bone_name, head, tail in (("Root", (0, 0, 0), (0, 0, 1)), ("Tip", (0, 0, 1), (0, 2, 1))):
+    edit_bone = arm_data.edit_bones.new(bone_name)
+    edit_bone.head, edit_bone.tail = head, tail
+arm_data.edit_bones["Tip"].parent = arm_data.edit_bones["Root"]
+bpy.ops.object.mode_set(mode="OBJECT")
+rig.location = (10, 0, 0)
+rig.scale = (3, 3, 3)
+bones = call("armature_bones", object="Synthetic rig", names=["Tip", "Absent"])
+tip = bones["bones"][0]
+check("bones are reported in world space", abs(tip["head"][0] - 10) < 1e-5 and abs(tip["head"][2] - 3) < 1e-5)
+check("bone length includes object scale", abs(tip["length"] - 6) < 1e-5 and tip["parent"] == "Root")
+check("missing bone names are reported", bones["missing"] == ["Absent"] and bones["total"] == 1)
+rig.pose.bones["Root"].rotation_mode = "XYZ"
+rig.pose.bones["Root"].rotation_euler = (0, 0, 1.5707963267948966)
+posed = call("armature_bones", object="Synthetic rig", names=["Root", "Tip"], pose=True)["bones"]
+moved = sum((a - b) ** 2 for a, b in zip(posed[1]["tail"], tip["tail"])) ** 0.5
+joined = sum((a - b) ** 2 for a, b in zip(posed[1]["head"], posed[0]["tail"])) ** 0.5
+check("pose=true follows the current pose", moved > 1 and joined < 1e-4 and abs(posed[1]["length"] - 6) < 1e-4)
+paged = call("armature_bones", object="Synthetic rig", limit=1)
+check("bones paginate", paged["next_offset"] == 1 and len(paged["bones"]) == 1)
+rejected("NOT_AN_ARMATURE", "armature_bones", object="Specimen A")
 import blender_agent
 
 blender_agent.register()

@@ -29,3 +29,9 @@ explicit previous_parent is supplied. Never collapse an unfamiliar hierarchy bli
 
 object_create discovers mesh primitive operators at runtime (primitive identifier
 without primitive_ and _add). Use operator discovery for other object types.
+
+armature_bones reports bone heads and tails in world coordinates (Blender units,
+after the armature object's transform), rest pose by default or the current pose with
+pose=true. Use it to measure rigs: reference-bone distances for scale, socket and
+limb placement, or checking that imported skeletons stand upright. names filters and
+reports missing names explicitly; follow next_offset for large skeletons.

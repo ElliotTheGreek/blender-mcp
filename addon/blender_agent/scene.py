@@ -233,3 +233,52 @@ def collection_rename(collection, name):
     )
     target.name = name
     return {"collection": target.name}
+
+
+def armature_bones(object, names=None, pose=False, offset=0, limit=200):
+    """World-space bone heads/tails of one armature, rest pose unless pose=True."""
+    obj = object_by_name(object)
+    require(obj.type == "ARMATURE", "NOT_AN_ARMATURE", f"{object} is not an armature.")
+    require(isinstance(offset, int) and offset >= 0, "INVALID_OFFSET", "offset must be >= 0.")
+    require(isinstance(limit, int) and 1 <= limit <= 500, "INVALID_LIMIT", "limit must be 1..500.")
+    bpy.context.view_layer.update()
+    bones = list(obj.data.bones)
+    missing = []
+    if names is not None:
+        require(
+            isinstance(names, list) and all(isinstance(n, str) for n in names),
+            "INVALID_NAMES",
+            "names must be a list of bone names.",
+        )
+        found = {b.name: b for b in bones}
+        missing = [n for n in names if n not in found]
+        bones = [found[n] for n in names if n in found]
+    world = obj.matrix_world
+    records = []
+    for bone in bones[offset : offset + limit]:
+        if pose:
+            source = obj.pose.bones[bone.name]
+            head, tail = world @ source.head, world @ source.tail
+        else:
+            head, tail = world @ bone.head_local, world @ bone.tail_local
+        records.append(
+            {
+                "name": bone.name,
+                "parent": bone.parent.name if bone.parent else None,
+                "head": list(head),
+                "tail": list(tail),
+                "length": (tail - head).length,
+                "deform": bone.use_deform,
+            }
+        )
+    end = offset + len(records)
+    return {
+        "armature": obj.name,
+        "space": "world",
+        "pose": bool(pose),
+        "bones": records,
+        "missing": missing,
+        "total": len(bones),
+        "offset": offset,
+        "next_offset": end if end < len(bones) else None,
+    }
