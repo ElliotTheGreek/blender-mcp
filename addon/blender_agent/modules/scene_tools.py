@@ -1,4 +1,4 @@
-from ..catalog import Tool, array, boolean, integer, string, vector
+from ..catalog import Tool, array, boolean, integer, number, string, vector
 
 TOOLS = [
     Tool(
@@ -66,5 +66,31 @@ TOOLS = [
             "limit": integer(minimum=1, maximum=500, default=200),
         },
         ("object",),
+    ),
+    Tool(
+        "object_create_empty",
+        "Create an empty (grouping/pivot node) in a collection, optionally parented, without changing selection.",
+        "scene:create_empty",
+        {
+            "name": string(),
+            "collection": string(),
+            "parent": string(),
+            "location": vector(),
+            "rotation": vector("Euler radians."),
+            "display": string(
+                enum=["PLAIN_AXES", "ARROWS", "SINGLE_ARROW", "CIRCLE", "CUBE", "SPHERE", "CONE"]
+            ),
+            "size": number(exclusiveMinimum=0),
+        },
+        ("name",),
+        True,
+    ),
+    Tool(
+        "object_parent",
+        "Parent explicit objects to another object (or clear with parent omitted), keeping world transforms.",
+        "scene:parent_objects",
+        {"objects": array(string(), minItems=1), "parent": string(), "keep_transform": boolean(default=True)},
+        ("objects",),
+        True,
     ),
 ]

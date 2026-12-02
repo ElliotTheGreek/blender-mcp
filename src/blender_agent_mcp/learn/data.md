@@ -23,3 +23,9 @@ domain operation or operator.
 This covers many settings beyond dedicated tools: scene render configuration, object
 visibility, material settings, camera parameters, light settings, etc. Do not request
 every datablock's full schema at once. Inspect the smallest relevant scope.
+
+custom_properties_set sets or deletes user custom properties (ID properties) on any
+datablock by kind and name: booleans, numbers, strings, or nonempty lists of numbers or
+of strings; null deletes the key. Keys starting with an underscore are reserved. Many
+exporters write these as metadata (glTF extras with Include > Custom Properties).
+Changes are restored if one fails.

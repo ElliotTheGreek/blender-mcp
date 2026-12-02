@@ -84,3 +84,29 @@ collections) before anything changes. Each imported file reports its path (relat
 directory in directory mode), actual root object names after any importer renaming,
 object count, mesh triangles (mesh data, before modifiers) and, with layout, its cell
 and dimensions.
+
+## Lit renders
+
+view_render renders lit material views (EEVEE by default, or Cycles/Workbench) of
+evaluated copies of chosen objects in a temporary scene; the user's scenes, cameras and
+render settings are untouched and the copies are removed afterwards. include_children
+adds each object's descendants. arrange lays several groups (each a list of object
+names) in a row along X with gap metres between them, aligned by centre or bottom,
+for side-by-side comparisons; the originals do not move. fill is the fraction of the
+frame height (or width, whichever is tighter) the targets span: about 0.85 for a close
+look, 0.06-0.25 to judge a small on-screen size. fov_deg is the vertical field of view
+(perspective) and aspect sets width/height. lighting=STUDIO adds a key, fill and rim sun
+placed relative to each view plus a uniform world colour (world_color, world_strength);
+WORLD uses only the world colour. view_transform takes a colour-management transform
+name from the running Blender (Standard keeps tints literal; AgX compresses highlights).
+output_dir keeps copies of the PNGs under prefix_<view>.png. Renders run on Blender's
+main thread and can take seconds each; keep samples modest (16-64 for EEVEE).
+
+## Writing a library file
+
+library_write writes chosen datablocks (by data_list kind and name: materials,
+node_groups, objects, collections, images...) to another .blend, together with every
+datablock they reference, and nothing else from the open file. relative_paths=true
+remaps image and library paths relative to the new file; fake_user=true keeps unused
+datablocks alive when the library is opened. It refuses the open project's path and,
+unless overwrite=true, an existing file.

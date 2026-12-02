@@ -1,9 +1,12 @@
 """Generic structured access to Blender RNA, with no evaluated Python expressions."""
 
+import math
+
 import bpy
 
 from . import properties
-from .errors import require
+from .errors import AgentError, require
+from .properties import serial as _serial
 
 
 def stores():
@@ -108,3 +111,66 @@ def update_data(kind, name, settings, path=""):
             "Name already exists.",
         )
     return {"kind": kind, "name": name, "path": path, "changed": properties.update(owner, settings)}
+
+
+def _custom_value(key, value):
+    require(
+        isinstance(key, str) and key and not key.startswith("_") and len(key) <= 63,
+        "INVALID_KEY",
+        "Custom property keys are 1-63 characters and do not start with an underscore.",
+    )
+    if value is None or isinstance(value, (bool, str)):
+        return value
+    if type(value) in (int, float):
+        require(math.isfinite(value), "INVALID_VALUE", f"{key}: expected a finite number.")
+        return value
+    require(
+        isinstance(value, list) and value,
+        "INVALID_VALUE",
+        f"{key}: use a boolean, number, string, or a nonempty list of numbers or of strings.",
+    )
+    if all(isinstance(v, str) for v in value):
+        return value
+    require(
+        all(type(v) in (int, float) and math.isfinite(v) for v in value),
+        "INVALID_VALUE",
+        f"{key}: a list holds finite numbers only, or strings only.",
+    )
+    return [float(v) for v in value] if any(type(v) is float for v in value) else value
+
+
+def set_custom_properties(kind, name, properties):
+    """Set (value) or delete (null) user custom properties (ID properties) on a datablock."""
+    owner = find(kind, name)
+    require(owner.library is None, "LINKED_DATA", "Datablock is linked and not editable.")
+    require(isinstance(properties, dict) and properties, "INVALID_ARGUMENT", "Supply properties to set.")
+    values = {k: _custom_value(k, v) for k, v in properties.items()}
+    previous = {k: owner.get(k, _MISSING) for k in values}
+    try:
+        for key, value in values.items():
+            if value is None:
+                if key in owner:
+                    del owner[key]
+            else:
+                owner[key] = value
+    except (TypeError, ValueError, KeyError) as exc:
+        failures = []
+        for key, old in previous.items():
+            try:
+                if old is _MISSING:
+                    if key in owner:
+                        del owner[key]
+                else:
+                    owner[key] = old
+            except (TypeError, ValueError, KeyError):
+                failures.append(key)
+        raise AgentError("PROPERTY_UPDATE_FAILED", str(exc), restore_failures=failures) from exc
+    names = [k for k in owner.keys() if not k.startswith("_")]  # noqa: SIM118 -- ID has keys(), not iteration
+    return {
+        "kind": kind,
+        "name": owner.name,
+        "custom_properties": {k: _serial(owner[k]) for k in names},
+    }
+
+
+_MISSING = object()

@@ -1,6 +1,7 @@
 import hashlib
 from array import array
 
+import bpy
 from mathutils import Vector
 
 from . import modifiers
@@ -106,3 +107,73 @@ def simplify(object, ratio, name="Agent Simplify", symmetry=False):
     )
     object_by_name(object, mesh=True, editable=True)
     return modifiers.add(object, "DECIMATE", name, {"ratio": ratio, "use_symmetry": symmetry})
+
+
+MAX_CREATE_VERTICES = 20000
+
+
+def _index_list(values, count, minimum, label):
+    require(
+        isinstance(values, list)
+        and len(values) >= minimum
+        and all(type(i) is int and 0 <= i < count for i in values)
+        and len(set(values)) == len(values),
+        "INVALID_TOPOLOGY",
+        f"Each {label} needs at least {minimum} distinct vertex indices in range.",
+    )
+    return values
+
+
+def create(
+    name,
+    vertices,
+    edges=None,
+    faces=None,
+    collection=None,
+    parent=None,
+    location=None,
+    smooth=False,
+):
+    """Create a mesh object from explicit local coordinates, edges and faces."""
+    require(isinstance(name, str) and name, "INVALID_NAME", "Supply an object name.")
+    require(bpy.data.objects.get(name) is None, "NAME_CONFLICT", f"Object already exists: {name}")
+    require(
+        isinstance(vertices, list) and 0 < len(vertices) <= MAX_CREATE_VERTICES,
+        "INVALID_TOPOLOGY",
+        f"Supply 1-{MAX_CREATE_VERTICES} vertices.",
+    )
+    points = [tuple(vector(v)) for v in vertices]
+    edges = [tuple(_index_list(e, len(points), 2, "edge")) for e in (edges or [])]
+    require(all(len(e) == 2 for e in edges), "INVALID_TOPOLOGY", "Edges have exactly two indices.")
+    faces = [tuple(_index_list(f, len(points), 3, "face")) for f in (faces or [])]
+    require(type(smooth) is bool, "INVALID_ARGUMENT", "smooth is a boolean.")
+    target = bpy.data.collections.get(collection) if collection else bpy.context.scene.collection
+    require(target is not None, "COLLECTION_NOT_FOUND", f"Collection not found: {collection}")
+    parent_obj = object_by_name(parent) if parent else None
+    if location is not None:
+        vector(location)
+    mesh = bpy.data.meshes.new(name)
+    try:
+        mesh.from_pydata(points, edges, faces)
+        corrected = mesh.validate(verbose=False)
+        if smooth and len(mesh.polygons):
+            mesh.shade_smooth()
+        obj = bpy.data.objects.new(name, mesh)
+    except Exception:
+        bpy.data.meshes.remove(mesh)
+        raise
+    target.objects.link(obj)
+    if parent_obj is not None:
+        obj.parent = parent_obj
+    if location is not None:
+        obj.location = location
+    bpy.context.view_layer.update()
+    return {
+        "object": obj.name,
+        "collection": target.name,
+        "parent": parent_obj.name if parent_obj else None,
+        "vertices": len(mesh.vertices),
+        "edges": len(mesh.edges),
+        "faces": len(mesh.polygons),
+        "validation_corrected": bool(corrected),
+    }

@@ -35,3 +35,10 @@ after the armature object's transform), rest pose by default or the current pose
 pose=true. Use it to measure rigs: reference-bone distances for scale, socket and
 limb placement, or checking that imported skeletons stand upright. names filters and
 reports missing names explicitly; follow next_offset for large skeletons.
+
+object_create_empty makes an empty (a grouping, pivot or LOD node) in a collection and
+optionally under a parent, without touching selection or the active collection.
+object_parent parents explicit objects to another object, or clears their parent when
+parent is omitted. keep_transform=true (default) keeps world placement; the parent
+inverse is reset to identity, so local transforms read plainly and export cleanly.
+Cycles are rejected.

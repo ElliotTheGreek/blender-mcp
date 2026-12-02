@@ -35,4 +35,12 @@ TOOLS = [
         ("kind", "name", "settings"),
         True,
     ),
+    Tool(
+        "custom_properties_set",
+        "Set (value) or delete (null) user custom properties on a datablock; exported as glTF extras.",
+        "data_access:set_custom_properties",
+        {"kind": string(), "name": string(), "properties": mapping()},
+        ("kind", "name", "properties"),
+        True,
+    ),
 ]

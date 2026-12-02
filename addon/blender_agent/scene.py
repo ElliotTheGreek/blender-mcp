@@ -2,6 +2,7 @@ import math
 from contextlib import contextmanager
 
 import bpy
+from mathutils import Matrix
 
 from .errors import require
 
@@ -282,3 +283,63 @@ def armature_bones(object, names=None, pose=False, offset=0, limit=200):
         "offset": offset,
         "next_offset": end if end < len(bones) else None,
     }
+
+
+EMPTY_DISPLAYS = {"PLAIN_AXES", "ARROWS", "SINGLE_ARROW", "CIRCLE", "CUBE", "SPHERE", "CONE"}
+
+
+def create_empty(
+    name, collection=None, parent=None, location=None, rotation=None, display="PLAIN_AXES", size=1.0
+):
+    """An empty (a grouping or pivot node) without touching selection or the active collection."""
+    require(
+        isinstance(name, str) and name and bpy.data.objects.get(name) is None,
+        "NAME_CONFLICT",
+        "Choose a nonempty, unused object name.",
+    )
+    target = bpy.data.collections.get(collection) if collection else bpy.context.scene.collection
+    require(target is not None, "COLLECTION_NOT_FOUND", f"Collection not found: {collection}")
+    parent_obj = object_by_name(parent) if parent else None
+    require(
+        display in EMPTY_DISPLAYS, "INVALID_DISPLAY", "Display types: " + ", ".join(sorted(EMPTY_DISPLAYS))
+    )
+    require(type(size) in (int, float) and 0 < size < 1e6, "INVALID_SIZE", "size must be positive.")
+    for value in (location, rotation):
+        if value is not None:
+            vector(value)
+    obj = bpy.data.objects.new(name, None)
+    obj.empty_display_type = display
+    obj.empty_display_size = size
+    target.objects.link(obj)
+    if parent_obj is not None:
+        obj.parent = parent_obj
+    if location is not None:
+        obj.location = location
+    if rotation is not None:
+        obj.rotation_euler = rotation
+    bpy.context.view_layer.update()
+    return object_summary(obj)
+
+
+def parent_objects(objects, parent=None, keep_transform=True):
+    """Set (or clear, with parent omitted) the parent of explicit objects."""
+    require(isinstance(objects, list) and objects, "INVALID_ARGUMENT", "Supply object names.")
+    children = [object_by_name(n, editable=True) for n in dict.fromkeys(objects)]
+    new_parent = object_by_name(parent) if parent else None
+    if new_parent is not None:
+        for child in children:
+            require(child != new_parent, "PARENT_CYCLE", "An object cannot parent itself.")
+            up = new_parent
+            while up is not None:
+                require(up != child, "PARENT_CYCLE", f"{child.name} is an ancestor of {new_parent.name}.")
+                up = up.parent
+    bpy.context.view_layer.update()
+    for child in children:
+        world = child.matrix_world.copy()
+        child.parent = new_parent
+        child.matrix_parent_inverse = Matrix()
+        if keep_transform:
+            bpy.context.view_layer.update()
+            child.matrix_world = world
+    bpy.context.view_layer.update()
+    return {"parent": new_parent.name if new_parent else None, "objects": [c.name for c in children]}

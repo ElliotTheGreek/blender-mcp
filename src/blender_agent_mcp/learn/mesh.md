@@ -25,3 +25,12 @@ not automatically millimeters. For whole-object physical moves use object_transl
 mesh_simplify adds an editable Decimate modifier. Reduction ratio is not a promise
 that a mechanical fit remains valid. Inspect silhouettes, mating edges, holes and
 thin walls, then rerun dimensional and clearance checks. Apply only when desired.
+
+mesh_create builds a mesh object from explicit local vertices (metres, Blender units),
+edges (pairs) and faces (index lists of three or more, counter-clockwise seen from the
+outside so normals face out). Use it for profiles to revolve (a closed or open edge
+loop, then a Screw modifier), cross-sections, and small custom parts; up to 20000
+vertices per call. The object goes into collection (default the scene collection),
+optionally under parent and at location. Blender's mesh validation runs; the result
+reports if it corrected anything (duplicate faces, bad indices). smooth=true sets smooth
+shading on every face; add a Smooth by Angle or Weighted Normal step for hard edges.

@@ -53,16 +53,18 @@ job queue. A timeout returns a job id rather than rerunning an operation.
 
 | Domain | Implemented capabilities |
 |---|---|
-| Scene | Complete paginated hierarchy, inspect/create/duplicate/rename/transform objects, physical translation/resize, collection creation/assignment/reparenting |
+| Scene | Complete paginated hierarchy, inspect/create/duplicate/rename/transform objects, empties and parenting, physical translation/resize, collection creation/assignment/reparenting |
 | Modifiers | Discover installed types, inspect live RNA schemas, add/update/remove/reorder/apply, discover and edit Geometry Nodes inputs |
-| Mesh | Revision-checked vertices and disconnected source islands, physical island filters, selected-island removal, non-destructive simplification |
-| Project | Multi-angle/custom-direction shape images with material/object colors, asset import, checkpoint copies, connected-runtime tool reload |
+| Mesh | Meshes from explicit vertices/edges/faces, revision-checked vertices and disconnected source islands, physical island filters, selected-island removal, non-destructive simplification |
+| Project | Multi-angle/custom-direction shape images with material/object colors, lit EEVEE/Cycles material renders framed by screen fill and laid out side by side, asset import, checkpoint copies, datablock library files, connected-runtime tool reload |
+| Material | Image loading with explicit colour spaces, material/world/node-group graphs as data (nodes, settings, socket values, links, group interfaces), graph inspection, object material slots |
+| UV | Metric box/plane/cylinder/polar UV projection on faces chosen by material or normal, seamless whole-tile wrapping, texel density per material slot |
 | Assembly | Semantic groups, evaluated measurements, dominant planes, cross-sections and circular feature fits, topology defect locations, pairwise clearance/contact/containment, sampled wall thickness |
 | Solid | Editable extrusions of rounded rectangles, circles and explicit polygons; evaluated binary STL export in physical millimeters |
 | Animation | Independent evaluated presentation scenes, numeric/boolean keyframes with isolated actions, timeline markers, aimed cameras and bounded PNG frame rendering |
 | Batch | Prevalidated structured operation lists, one undo boundary, explicit partial-completion reports |
 | Operators | Search and describe all installed `bpy.ops` operators, execute structured properties with selection/mode/editor context |
-| Data | Discover datablock stores, inspect nested RNA schemas and collection members, update settings and node/socket values through explicit RNA paths |
+| Data | Discover datablock stores, inspect nested RNA schemas and collection members, update settings and node/socket values through explicit RNA paths, set custom properties |
 | Generation | Discover provider adapters; persistent image/model generation submissions, status, downloads and GLB import; Meshy adapter included |
 | Python | Explicit opt-in fallback with a recorded reason; disabled by default |
 
@@ -150,6 +152,7 @@ uv run pytest -q
 & $env:BLENDER_BIN --background --factory-startup --python-exit-code 1 --python tests/blender_checks.py
 & $env:BLENDER_BIN --background --factory-startup --python-exit-code 1 --python tests/solid_checks.py
 & $env:BLENDER_BIN --background --factory-startup --python-exit-code 1 --python tests/animation_checks.py
+& $env:BLENDER_BIN --background --factory-startup --python-exit-code 1 --python tests/authoring_checks.py
 ```
 
 Tests use isolated processes and synthetic geometry. Reports are written under

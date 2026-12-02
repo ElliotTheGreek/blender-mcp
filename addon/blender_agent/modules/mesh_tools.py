@@ -36,4 +36,21 @@ TOOLS = [
         ("object", "ratio"),
         True,
     ),
+    Tool(
+        "mesh_create",
+        "Create a mesh object from explicit local vertices, edges and faces (profiles, cross-sections, parts).",
+        "mesh:create",
+        {
+            "name": string(),
+            "vertices": array(vector(), minItems=1, maxItems=20000),
+            "edges": array(array(integer(minimum=0), minItems=2, maxItems=2)),
+            "faces": array(array(integer(minimum=0), minItems=3)),
+            "collection": string(),
+            "parent": string(),
+            "location": vector(),
+            "smooth": boolean(default=False),
+        },
+        ("name", "vertices"),
+        True,
+    ),
 ]
