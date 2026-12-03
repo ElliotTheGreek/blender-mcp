@@ -106,7 +106,8 @@ jobs and stops on errors or partial batches. Never blindly rerun an uncertain mu
 inspect the journal and job first. Output journals must be new files.
 
 After installing changed add-on source, `project_reload_tools` reloads handlers while
-preserving the connection and job ledger. The first installation still requires
+preserving the connection and job ledger. It does not reload the bridge (`bridge.py`);
+Disconnect then Connect picks up bridge changes. The first installation still requires
 enabling the add-on and connecting it in Blender. Batch operations cannot reload or
 disconnect the runtime; perform lifecycle changes separately.
 
@@ -175,8 +176,13 @@ unset. Provider tests use fakes; they do not use real credentials or spend credi
   reopening a file. Mesh edits additionally require an exact geometry revision token.
 - Undo checkpoints work in interactive Blender. They are not cross-operation atomic
   transactions. Importers/operators can partially change state before failing.
-- Blender jobs are retained for one connection session, up to 2,000 requests.
-  Disconnect/reconnect resets that ledger. Running jobs cannot be safely cancelled.
+- The job ledger holds up to 2,000 jobs per connection session. Queued and running
+  jobs are never released. A finished result is released after it has been returned
+  and then sat idle for 2 minutes, or after 15 idle minutes if nobody fetched it; under
+  pressure, returned results go first, least recently used first. A released id
+  answers JOB_EXPIRED and its request id is never run again. SESSION_FULL means the
+  ledger holds only queued, running or unfetched jobs. Disconnect/reconnect resets the
+  ledger. Running jobs cannot be safely cancelled.
 - Preview files are retained in the OS temp directory so the MCP process can read
   them. Generated provider assets are retained alongside the local connection data.
 

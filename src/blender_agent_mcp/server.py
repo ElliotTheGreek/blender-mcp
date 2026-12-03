@@ -167,11 +167,17 @@ class Application:
                     }
                 )
             if name == "blender_job":
-                job = await (
-                    self.client.cancel_job(arguments["job_id"])
-                    if arguments.get("cancel")
-                    else self.client.get_job(arguments["job_id"])
-                )
+                try:
+                    job = await (
+                        self.client.cancel_job(arguments["job_id"])
+                        if arguments.get("cancel")
+                        else self.client.get_job(arguments["job_id"])
+                    )
+                except BridgeError as exc:
+                    if exc.error is None:
+                        raise
+                    # e.g. JOB_EXPIRED: the job ran and its result was released; never rerun it.
+                    return result({"ok": False, "job_id": arguments["job_id"], "error": exc.error})
                 return result({"job_id": job["id"], **job.get("result", {"ok": True, "state": job["state"]})})
             request_id = None
             if name == "blender_call":

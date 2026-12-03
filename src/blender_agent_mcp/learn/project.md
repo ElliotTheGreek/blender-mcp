@@ -24,6 +24,7 @@ or commit it. The bridge binds only to loopback. Disconnect stops the bridge.
 
 After installing tested domain code, project_reload_tools reloads the installed
 add-on modules and swaps the runtime without disconnecting or erasing job history.
+Bridge (transport and job ledger) changes need Disconnect then Connect in Blender.
 It does not copy workspace code into the installed add-on. Save a checkpoint before
 updating code; a module import error can leave mixed module definitions. A subsequent
 successful reload restores a consistent runtime. Refresh the external MCP process

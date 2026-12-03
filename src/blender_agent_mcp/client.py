@@ -9,7 +9,10 @@ from blender_agent import config_path
 
 
 class BridgeError(Exception):
-    pass
+    def __init__(self, message, error=None):
+        super().__init__(message)
+        # The add-on's structured {"code", "message"} refusal, when Blender answered with one.
+        self.error = error
 
 
 class BlenderClient:
@@ -35,7 +38,14 @@ class BlenderClient:
             with urlopen(request, timeout=8) as response:
                 return json.load(response)
         except HTTPError as exc:
-            raise BridgeError(f"Bridge HTTP {exc.code}: {exc.read(4096).decode(errors='replace')}") from exc
+            text = exc.read(4096).decode(errors="replace")
+            try:
+                error = json.loads(text).get("error")
+            except (ValueError, AttributeError):
+                error = None
+            if not (isinstance(error, dict) and isinstance(error.get("code"), str)):
+                error = None
+            raise BridgeError(f"Bridge HTTP {exc.code}: {text}", error) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise BridgeError("Blender bridge is unavailable; check the add-on connection.") from exc
 
@@ -55,6 +65,9 @@ class BlenderClient:
                 {"operation": operation, "arguments": arguments, "request_id": request_id},
             )
         except BridgeError as exc:
+            if exc.error is not None:
+                # Blender received and refused the request (for example SESSION_FULL or JOB_EXPIRED).
+                return {"ok": False, "error": exc.error, "request_id": request_id}
             return {
                 "ok": False,
                 "error": {"code": "BRIDGE_UNAVAILABLE", "message": str(exc)},

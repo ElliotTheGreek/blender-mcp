@@ -24,14 +24,20 @@ def config_path():
 
 
 def start(port=9878, allow_python=False):
+    import importlib
+
     import bpy
 
-    from .bridge import JobQueue, start_http
+    from . import bridge
     from .runtime import Runtime
 
     global _server, _jobs
     if _server is not None:
         return
+    # Nothing holds the old ledger now, so pick up installed bridge changes on Connect.
+    # project_reload_tools deliberately leaves the bridge alone to preserve the live ledger.
+    bridge = importlib.reload(bridge)
+    JobQueue, start_http = bridge.JobQueue, bridge.start_http
     runtime = Runtime(allow_python=allow_python)
     jobs = JobQueue(runtime.execute)
     token = secrets.token_urlsafe(32)
@@ -142,6 +148,9 @@ def register():
 
         def draw(self, context):
             self.layout.label(text="Connected" if _server else "Disconnected")
+            if _jobs is not None:
+                stats = _jobs.stats()
+                self.layout.label(text=f"Jobs held {stats['held']}/{stats['capacity']}, live {stats['live']}")
             self.layout.operator("agent.disconnect" if _server else "agent.connect")
             if _server:
                 self.layout.operator("agent.reload_tools")
