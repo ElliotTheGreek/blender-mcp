@@ -189,8 +189,11 @@ def render(
     view_transform="Standard",
     output_dir=None,
     prefix="render",
+    eye=None,
 ):
-    """Lit material renders of copies of chosen objects in a temporary scene."""
+    """Lit material renders of copies of chosen objects in a temporary scene. With eye, a perspective camera stands at that
+    world point and looks along -view (a view vector still points from the subject toward the camera), so it can see an
+    interior from inside; fill is then ignored."""
     views = views or ["front", "perspective"]
     require(isinstance(views, list) and 1 <= len(views) <= 6, "INVALID_VIEWS", "Choose 1-6 views.")
     directions = _directions(views)
@@ -215,6 +218,10 @@ def render(
     )
     if output_dir is not None:
         require(Path(output_dir).is_absolute(), "INVALID_PATH", "output_dir must be absolute.")
+    if eye is not None:
+        eye = Vector(vector(eye))
+        require(projection == "PERSP", "INVALID_PROJECTION", "eye needs a PERSP camera.")
+        require(arrange is None, "INVALID_ARGUMENT", "eye frames nothing: use objects, not arrange.")
     if arrange is not None:
         require(
             isinstance(arrange, list) and arrange and all(isinstance(g, list) and g for g in arrange),
@@ -320,6 +327,10 @@ def render(
             camera.rotation_euler = rotation.to_euler()
             camera_data.clip_start = max(distance * 1e-4, 1e-4)
             camera_data.clip_end = distance + depth * 4 + extent
+            if eye is not None:   # stand at the eye, looking along -direction
+                camera.location = eye
+                camera_data.clip_start = 0.01
+                camera_data.clip_end = (eye - center).length + extent * 4
             for light in lights:
                 bpy.data.objects.remove(light, do_unlink=True)
             lights.clear()
@@ -369,6 +380,7 @@ def render(
         "engine": engine,
         "projection": projection,
         "fill": fill,
+        "eye": list(eye) if eye is not None else None,
         "resolution": [rx, ry],
         "note": "Lit material render of evaluated copies; the user's scenes and cameras are untouched.",
     }

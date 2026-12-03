@@ -118,6 +118,7 @@ TOOLS = [
             "view_transform": string(),
             "output_dir": string("Absolute folder to keep copies of the images."),
             "prefix": string(),
+            "eye": vector("World point for a PERSP camera that looks along -view (interiors); fill is then ignored."),
         },
     ),
 ]
